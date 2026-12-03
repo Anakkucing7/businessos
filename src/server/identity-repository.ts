@@ -1,4 +1,4 @@
-import type { PrismaClient } from '../generated/prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import type { IdentityRepository } from '../modules/identity/auth';
 
 export function createPrismaIdentityRepository(client: PrismaClient): IdentityRepository {

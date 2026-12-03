@@ -6,7 +6,7 @@ import { createBusinessApiServer } from './http';
 import { createDomainApi } from './domain-api';
 import { createPrismaIdentityRepository } from './identity-repository';
 import { createPrismaClient } from './prisma';
-import type { PrismaClient } from '../generated/prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import type { Server } from 'node:http';
 
 const enabled = process.env.BUSINESSOS_POSTGRES_TEST === '1' && Boolean(process.env.POSTGRES_TEST_DATABASE_URL);

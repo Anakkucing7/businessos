@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { assertPermission, type RequestPrincipal } from '../modules/identity/auth.js';
 import { z } from 'zod';
 import { ApiDomainError } from './http.js';
