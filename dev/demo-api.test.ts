@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { DatabaseSync } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { rm } from 'node:fs/promises';
 import { createServer } from 'vite';
 import { dashboardResponseSchema } from '../src/modules/dashboard/schema';
 import { checkoutResponseSchema, posProductsResponseSchema } from '../src/modules/pos/contracts';
@@ -27,10 +32,11 @@ describe('local demo database data', () => {
   });
 
   it('serves the seeded dashboard and persists order transitions through HTTP', async () => {
+    const databasePath = join(tmpdir(), `businessos-transaction-${randomUUID()}.sqlite`);
     const server = await createServer({
       configFile: false,
       logLevel: 'silent',
-      plugins: [{ name: 'businessos-demo-api-test', configureServer: (viteServer) => installDevDemoApi(viteServer, { databasePath: ':memory:' }) }],
+      plugins: [{ name: 'businessos-demo-api-test', configureServer: (viteServer) => installDevDemoApi(viteServer, { databasePath }) }],
       server: { host: '127.0.0.1', port: 0 },
     });
     try {
@@ -68,6 +74,11 @@ describe('local demo database data', () => {
 
       const replayResponse = await fetch(`${baseUrl}/api/v1/pos/checkout`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(checkoutRequest) });
       expect(checkoutResponseSchema.parse(await replayResponse.json()).replayed).toBe(true);
+      const conflictingReplay = await fetch(`${baseUrl}/api/v1/pos/checkout`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ...checkoutRequest, items: [{ productId: 'coffee-aren', quantity: 1 }] }),
+      });
+      expect(conflictingReplay.status).toBe(409);
       const productsAfter = posProductsResponseSchema.parse(await (await fetch(`${baseUrl}/api/v1/pos/products`)).json());
       expect(productsAfter.products.find(({ id }) => id === 'coffee-aren')?.stock).toBe(40);
 
@@ -80,8 +91,28 @@ describe('local demo database data', () => {
         body: JSON.stringify({ ...checkoutRequest, idempotencyKey: '1d2b70e8-7a46-4e5b-b4bd-4109a1d92d9a', amountTendered: 1_000 }),
       });
       expect(insufficientCash.status).toBe(400);
+
+      const databaseProbe = new DatabaseSync(databasePath);
+      try {
+        databaseProbe.exec("CREATE TRIGGER reject_demo_sale BEFORE INSERT ON demo_sales BEGIN SELECT RAISE(ABORT, 'forced transaction failure'); END;");
+        const failedCommit = await fetch(`${baseUrl}/api/v1/pos/checkout`, {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ ...checkoutRequest, idempotencyKey: 'f6be714d-15c2-469c-8c0c-d9f70d3e60d1', items: [{ productId: 'americano', quantity: 1 }], amountTendered: 100_000 }),
+        });
+        expect(failedCommit.status).toBe(500);
+        databaseProbe.exec('DROP TRIGGER reject_demo_sale;');
+      } finally {
+        databaseProbe.close();
+      }
+      const productsAfterRollback = posProductsResponseSchema.parse(await (await fetch(`${baseUrl}/api/v1/pos/products`)).json());
+      expect(productsAfterRollback.products.find(({ id }) => id === 'americano')?.stock).toBe(36);
+      const dashboardAfterRollback = dashboardResponseSchema.parse(await (await fetch(`${baseUrl}/api/v1/dashboard`)).json());
+      expect(dashboardAfterRollback.data.orders[0]?.id).toBe(checkout.receipt.id);
     } finally {
       await server.close();
+      await rm(databasePath, { force: true });
+      await rm(`${databasePath}-shm`, { force: true });
+      await rm(`${databasePath}-wal`, { force: true });
     }
   });
 });

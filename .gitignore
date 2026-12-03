@@ -4,6 +4,7 @@ prisma/dev-demo.sqlite
 prisma/dev-demo.sqlite-shm
 prisma/dev-demo.sqlite-wal
 dist/
+dist-api/
 .env
 .env.*
 !.env.example

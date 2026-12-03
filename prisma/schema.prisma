@@ -24,6 +24,7 @@ model Organization {
   memberships OrganizationMembership[]
   modules     OrganizationModule[]
   profile     BusinessProfile?
+  auditEvents AuditEvent[]
 
   @@map("organizations")
 }
@@ -36,8 +37,45 @@ model User {
   createdAt       DateTime                   @default(now()) @db.DateTime(3)
   updatedAt       DateTime                   @updatedAt @db.DateTime(3)
   memberships     OrganizationMembership[]
+  sessions        IdentitySession[]
+  auditEvents     AuditEvent[]
 
   @@map("users")
+}
+
+/// Opaque browser sessions. Only a SHA-256 hash of the random cookie token is stored.
+model IdentitySession {
+  id         String    @id @default(uuid()) @db.Char(36)
+  tokenHash  String    @unique @db.Char(64)
+  userId     String    @db.Char(36)
+  createdAt  DateTime  @default(now()) @db.DateTime(3)
+  expiresAt  DateTime  @db.DateTime(3)
+  lastSeenAt DateTime? @db.DateTime(3)
+  revokedAt  DateTime? @db.DateTime(3)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt, expiresAt])
+  @@map("identity_sessions")
+}
+
+/// Append-only application audit events. Application DB credentials should not have UPDATE/DELETE grants here.
+model AuditEvent {
+  id             String        @id @default(uuid()) @db.Char(36)
+  organizationId String?       @db.Char(36)
+  actorUserId    String?       @db.Char(36)
+  requestId      String        @db.Char(36)
+  action         String        @db.VarChar(100)
+  resourceType   String        @db.VarChar(80)
+  resourceId     String?       @db.VarChar(191)
+  metadata       Json?
+  createdAt      DateTime      @default(now()) @db.DateTime(3)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  actor          User?         @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([requestId])
+  @@map("audit_events")
 }
 
 model OrganizationMembership {

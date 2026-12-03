@@ -3,9 +3,14 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "dev": "vite",
-    "build": "prisma generate && tsc -b && vite build",
+    "build": "pnpm db:generate && pnpm typecheck && vite build && pnpm build:api",
+    "build:api": "vite build --ssr src/server/main.ts --outDir dist-api",
+    "start:api": "node dist-api/main.js",
     "preview": "vite preview",
     "typecheck": "tsc -b --pretty",
     "lint": "eslint .",

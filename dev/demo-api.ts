@@ -5,9 +5,8 @@ import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { ViteDevServer } from 'vite';
 import { dashboardResponseSchema, type DashboardResponse } from '../src/modules/dashboard/schema.ts';
-import { checkoutRequestSchema, checkoutResponseSchema, posProductsResponseSchema, type CheckoutRequest, type CheckoutResponse } from '../src/modules/pos/contracts';
-import { freshDemoDashboard } from './demo-fixture.ts';
-import { demoProductSeed } from './demo-fixture.ts';
+import { checkoutRequestSchema, checkoutResponseSchema, posProductsResponseSchema, type CheckoutRequest, type CheckoutResponse } from '../src/modules/pos/contracts.ts';
+import { demoProductSeed, freshDemoDashboard } from './demo-fixture.ts';
 
 const configuredDatabasePath = process.env.BUSINESSOS_DEMO_DATABASE_PATH;
 const defaultDatabasePath = configuredDatabasePath ? resolve(configuredDatabasePath) : resolve(process.cwd(), 'prisma', 'dev-demo.sqlite');
@@ -244,6 +243,7 @@ function sendJson(response: ServerResponse, status: number, value: unknown): voi
 
 export function installDevDemoApi(server: ViteDevServer, options: { databasePath?: string } = {}): void {
   const db = getDatabase(options.databasePath ?? defaultDatabasePath);
+  server.httpServer?.once('close', () => db.close());
   server.middlewares.use((request, response, next) => {
     const pathname = new URL(request.url ?? '/', 'http://localhost').pathname;
     if (request.method === 'GET' && pathname === '/api/v1/dashboard') {
