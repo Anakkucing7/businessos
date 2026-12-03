@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AlertCircle, RefreshCw, Shapes } from 'lucide-react';
-import CorbelDashboard from '../components/ui/corbel-sales-dashboard';
 import { advanceOrder, DashboardApiError, loadDashboard, type DashboardResponse } from '../modules/dashboard/contract';
 import { adaptDashboardData } from '../modules/dashboard/corbel-adapter';
-import { PointOfSalePage } from '../modules/pos/PointOfSalePage';
+
+const CorbelDashboard = lazy(() => import('../components/ui/corbel-sales-dashboard'));
+const PointOfSalePage = lazy(() => import('../modules/pos/PointOfSalePage').then((module) => ({ default: module.PointOfSalePage })));
 
 type State = { status: 'loading' } | { status: 'ready'; response: DashboardResponse } | { status: 'error'; message: string; statusCode?: number };
 
@@ -29,7 +30,7 @@ export function BusinessOSApp() {
   if (state.status === 'error') return <StatusScreen title={state.statusCode === 401 ? 'Sesi BusinessOS tidak ditemukan' : 'Workspace belum tersambung'} message={state.message} retry={() => setRetry((n) => n + 1)} />;
 
   const { organization, user, data } = state.response;
-  return <>
+  return <Suspense fallback={<StatusScreen title="Memuat dashboard" message="Menyiapkan tampilan BusinessOS." />}><>
     {state.response.workspaceMode === 'demo' && <div className="businessos-demo-label" role="note">Database lokal · data simulasi untuk pengembangan</div>}
     <CorbelDashboard
       storeName={organization.name}
@@ -42,9 +43,9 @@ export function BusinessOSApp() {
       onAdvanceOrder={async (id) => { await advanceOrder(id); setRetry((n) => n + 1); }}
       onOpenPos={() => setPosOpen(true)}
       isPosOpen={posOpen}
-      posView={<PointOfSalePage currency={organization.currency} locale={organization.locale} onBack={() => { setPosOpen(false); setRetry((n) => n + 1); }} />}
+      posView={<Suspense fallback={<div className="cb-pane p-6 text-sm" role="status">Memuat kasir…</div>}><PointOfSalePage currency={organization.currency} locale={organization.locale} onBack={() => { setPosOpen(false); setRetry((n) => n + 1); }} /></Suspense>}
     />
-  </>;
+  </></Suspense>;
 }
 
 function StatusScreen({ title, message, retry }: { title: string; message: string; retry?: () => void }) {

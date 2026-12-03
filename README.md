@@ -39,6 +39,24 @@ There is deliberately no login/session-creation endpoint yet. No OIDC provider o
 
 This local demo and production API foundation are not a production-ready business platform. Tenant-aware session validation, membership resolution, RBAC, Prisma/MySQL readiness, and schema migrations are established, but production sales, inventory, purchasing, HPP, accounting, audit event writes, user provisioning, and login are still unfinished. Do not treat simulated dashboard or cashier records as live business data.
 
+## MySQL development and integration testing
+
+The supported provider is Prisma's MySQL connector with InnoDB, foreign keys, utf8mb4, JSON, and transactions. Prisma 7 documents support for MySQL 5.6+ and MariaDB 10.0+; BusinessOS CI verifies MySQL 8.4 and MariaDB 11.4.14. TiDB has not been verified and is not supported by this project yet. See [Prisma's MySQL connector support](https://www.prisma.io/docs/orm/v7/core-concepts/supported-databases/mysql) and [Prisma's supported database matrix](https://www.prisma.io/docs/orm/reference/supported-databases).
+
+```powershell
+Copy-Item .env.example .env
+Copy-Item .env.mysql.example .env.mysql
+pnpm db:dev:up
+pnpm db:generate
+pnpm db:validate
+pnpm db:migrate
+pnpm test:mysql
+```
+
+The Compose stack uses MariaDB 11.4.14 with a persistent volume and creates separate `businessos_dev` and `businessos_test` databases. `.env.mysql` contains local credentials and is git-ignored. The MySQL suite only accepts loopback `businessos_test`, applies pending migrations with `migrate deploy`, and never resets or drops the schema. Stop the server with `pnpm db:dev:stop`; data remains in its volume. Do not point the integration runner at a production or shared database.
+
+`pnpm test` excludes the MySQL suite so normal unit tests run without a database. The required integration suite is `pnpm test:mysql`; it exits safely with a clear message when its dedicated database URL is missing.
+
 See [`docs/production-foundation.md`](docs/production-foundation.md) for the repository audit, tenant isolation rules, audit strategy, migration plan, and remaining production requirements.
 
 ## Module boundaries

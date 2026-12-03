@@ -1,0 +1,24 @@
+services:
+  database:
+    image: mariadb:11.4.14
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env.mysql}
+      MARIADB_DATABASE: businessos_dev
+      MARIADB_USER: businessos
+      MARIADB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env.mysql}
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-3307}:3306"
+    volumes:
+      - businessos-mysql-data:/var/lib/mysql
+      - ./docker/mysql/init-test-database.sql:/docker-entrypoint-initdb.d/10-test-database.sql:ro
+      - ./docker/mysql/charset.cnf:/etc/mysql/conf.d/businessos.cnf:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+volumes:
+  businessos-mysql-data:

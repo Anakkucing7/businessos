@@ -25,6 +25,7 @@ model Organization {
   modules     OrganizationModule[]
   profile     BusinessProfile?
   auditEvents AuditEvent[]
+  idempotencyRecords IdempotencyRecord[]
 
   @@map("organizations")
 }
@@ -76,6 +77,23 @@ model AuditEvent {
   @@index([actorUserId, createdAt])
   @@index([requestId])
   @@map("audit_events")
+}
+
+/// Durable request de-duplication scoped to both tenant and operation.
+model IdempotencyRecord {
+  id             String       @id @default(uuid()) @db.Char(36)
+  organizationId String       @db.Char(36)
+  operation      String       @db.VarChar(60)
+  key            String       @db.VarChar(64)
+  requestHash    String       @db.Char(64)
+  response       Json?
+  createdAt      DateTime     @default(now()) @db.DateTime(3)
+  expiresAt      DateTime     @db.DateTime(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, operation, key])
+  @@index([expiresAt])
+  @@map("idempotency_records")
 }
 
 model OrganizationMembership {

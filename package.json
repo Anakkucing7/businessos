@@ -14,8 +14,11 @@
     "preview": "vite preview",
     "typecheck": "tsc -b --pretty",
     "lint": "eslint .",
-    "test": "vitest run --exclude e2e/**",
+    "test": "vitest run --exclude e2e/** --exclude src/server/mysql.integration.test.ts",
+    "test:mysql": "node scripts/run-mysql-tests.mjs",
     "test:e2e": "playwright test",
+    "db:dev:up": "docker compose --env-file .env.mysql up -d --wait",
+    "db:dev:stop": "docker compose --env-file .env.mysql stop",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
     "db:migrate": "prisma migrate deploy"

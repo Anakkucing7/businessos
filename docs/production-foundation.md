@@ -70,7 +70,8 @@ The current schema uses `String @db.Char(36)` UUIDs and tenant-keyed relations. 
 
 | Phase | Tables / records | Integrity design |
 | --- | --- | --- |
-| Foundation (this task) | organizations, users, organization_memberships, business_profiles, organization_modules, dashboard_layouts, identity_sessions, audit_events | Unique membership key; hash-only opaque session token; append-only audit policy. |
+| Foundation (task 02) | organizations, users, organization_memberships, business_profiles, organization_modules, dashboard_layouts, identity_sessions, audit_events | Unique membership key; hash-only opaque session token; append-only audit policy. |
+| Request integrity (task 03) | idempotency_records | Unique `(organizationId, operation, key)`; payload hash mismatch must conflict; response snapshot expiry/retention must be enforced by the calling service. |
 | Catalog | products, product_variants, units, tax rules | Unique `(organizationId, sku)` and tenant-composite references; money `DECIMAL(19,4)`. |
 | Warehouse | warehouses, inventory_balances projection, stock_movements ledger | Quantity `DECIMAL(19,4)`; immutable signed movement rows; conditional balance updates/versioning within a DB transaction; reconciliation from ledger. |
 | Purchasing and costing | suppliers, purchase_orders/items, goods_receipts/items, cost_layers, recipes, recipe_components | Snapshot received quantities and unit costs; preserve source-document references; approved/posted records reversed instead of edited. |
@@ -79,7 +80,7 @@ The current schema uses `String @db.Char(36)` UUIDs and tenant-keyed relations. 
 
 All currency amounts and unit costs use MySQL `DECIMAL(19,4)` (and Prisma `Decimal`), never JavaScript floating-point math. Convert API inputs from validated decimal strings to Prisma Decimal on the server. Quantity/weight precision is explicit and separate. For each sale, one transaction should reserve/check tenant-scoped stock, write sale/payment/stock movement/cost snapshot, post balanced journal lines when accounting is enabled, store the idempotent response, and append the audit event. On any failure, all writes roll back. Concurrency must be handled with row locking or conditional versioned updates and tested against the selected MySQL/MariaDB version.
 
-The initial migration is a baseline for the current identity/template/dashboard tables plus sessions and audit events. Subsequent business tables should arrive as small reviewed migrations with backfill/locking strategy, indexes, rollback notes, and tenant-composite constraints. Do not generate or deploy product, sale, inventory, purchasing, or accounting migrations before their domain contracts and transaction tests are implemented.
+The initial migration is a baseline for the identity/template/dashboard tables plus sessions and audit events. The next migration adds only the tenant-scoped idempotency constraint store. Product, sale, inventory, purchasing, and accounting migrations should arrive as small reviewed changes with backfill/locking strategy, rollback notes, indexes, and tenant-composite constraints. Do not generate or deploy business ledgers before their domain contracts and transaction tests are implemented.
 
 ## Error handling, observability, and network boundary
 
@@ -90,4 +91,20 @@ The API emits a stable JSON error envelope with a request ID, maps expected iden
 - Identity tests cover opaque token hashing, expiration/revocation, missing sessions, malformed organizations, cross-tenant membership denial, and role permissions.
 - HTTP tests exercise the independent Node server, liveness/readiness, request validation, auth/tenant denial, error sanitization, method handling, and safe headers without Vite.
 - Existing local SQLite integration tests cover checkout totals, cash change, atomic stock/dashboard persistence, idempotent replay, conflicting replay rejection, insufficient tender, and forced database failure rollback. This validates the explicitly local demo transaction, not Prisma/MySQL isolation semantics.
-- A live MySQL/MariaDB integration test, real OIDC/browser login, CSRF tests for mutating production routes, migration execution against a supported database version, audit DB grants, and load/security testing remain required before production use.
+- The MySQL/MariaDB suite must pass against every database version selected for deployment; this host has not run it yet. Real OIDC/browser login, CSRF tests for mutating production routes, production audit DB grants, and load/security testing remain required before production use.
+
+## MySQL-compatible database support
+
+The repository pins Prisma ORM/CLI and `@prisma/adapter-mariadb` to the Prisma 7 line. Prisma's v7 MySQL connector documents MySQL 5.6+ and MariaDB 10.0+; its supported-databases matrix also lists MySQL 8.0/8.4 and MariaDB 11.0+. The local Compose target is pinned to MariaDB 11.4.14 LTS. CI runs the same integration suite on MySQL 8.4 and MariaDB 11.4.14. TiDB is not in the Prisma supported-database matrix used here and has not been tested; treat it as unsupported by BusinessOS until a separate compatibility suite passes.
+
+Required features/configuration for this schema: InnoDB, transactions, foreign keys, utf8mb4, JSON, native indexes, and MySQL-compatible `DATETIME(3)` / `CHAR(36)` / `VARCHAR` behavior. Configure TLS for remote services. Do not copy local Compose credentials into a hosted environment.
+
+Run the local database by copying `.env.mysql.example` to `.env.mysql` and `.env.example` to `.env`, then run `pnpm db:dev:up`, `pnpm db:migrate`, and `pnpm test:mysql`. The Compose file persists data in a named volume. `pnpm db:dev:stop` only stops the service and preserves the volume; there is intentionally no destructive reset command. The MySQL test runner requires a loopback URL whose database name is exactly `businessos_test`, rejects the configured application URL if it points at that same database, runs `prisma migrate deploy` (never reset), then runs the real Prisma integration suite.
+
+Migration deployment is forward-only in this repository. MySQL/MariaDB DDL can commit implicitly, so a failed deployment is not guaranteed to roll back as one transaction. Back up before production migration, inspect `_prisma_migrations` and the actual schema after failures, then repair with an explicit Prisma migration resolution or a reviewed forward migration. Do not edit a baseline migration after it has been applied to any persistent database.
+
+The current execution host has no Docker executable, MySQL/MariaDB server/service, or database connection variables. Compose and the real integration suite are prepared, but migrations and real-database tests cannot be truthfully reported as run from this host. GitHub Actions has a MySQL/MariaDB service matrix so a pushed revision can run those tests on an isolated clean server.
+
+## Frontend bundle
+
+The Corbel dashboard and cashier pages are loaded with React lazy imports. Their source and rendered interactions are unchanged; this lets Vite emit separate dashboard and cashier chunks instead of placing both in the initial application bundle. The build report records the measured initial and lazy chunk sizes. Keep checking these sizes after adding modules and split heavier views behind user navigation where appropriate.
