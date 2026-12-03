@@ -1,0 +1,14 @@
+node_modules/
+src/generated/prisma/
+prisma/dev-demo.sqlite
+prisma/dev-demo.sqlite-shm
+prisma/dev-demo.sqlite-wal
+dist/
+.env
+.env.*
+!.env.example
+.pnpm-store/
+coverage/
+test-results/
+playwright-report/
+.DS_Store

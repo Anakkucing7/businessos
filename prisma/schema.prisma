@@ -1,0 +1,93 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum OrganizationRole {
+  OWNER
+  ADMIN
+  MANAGER
+  STAFF
+  VIEWER
+}
+
+model Organization {
+  id          String                     @id @default(uuid()) @db.Char(36)
+  slug        String                     @unique @db.VarChar(80)
+  name        String                     @db.VarChar(120)
+  createdAt   DateTime                   @default(now()) @db.DateTime(3)
+  updatedAt   DateTime                   @updatedAt @db.DateTime(3)
+  memberships OrganizationMembership[]
+  modules     OrganizationModule[]
+  profile     BusinessProfile?
+
+  @@map("organizations")
+}
+
+model User {
+  id              String                     @id @default(uuid()) @db.Char(36)
+  identitySubject String                     @unique @db.VarChar(191)
+  email           String                     @unique @db.VarChar(254)
+  displayName     String                     @db.VarChar(120)
+  createdAt       DateTime                   @default(now()) @db.DateTime(3)
+  updatedAt       DateTime                   @updatedAt @db.DateTime(3)
+  memberships     OrganizationMembership[]
+
+  @@map("users")
+}
+
+model OrganizationMembership {
+  organizationId String           @db.Char(36)
+  userId         String           @db.Char(36)
+  role           OrganizationRole @default(STAFF)
+  createdAt      DateTime         @default(now()) @db.DateTime(3)
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dashboards     DashboardLayout[]
+
+  @@id([organizationId, userId])
+  @@index([userId, role])
+  @@map("organization_memberships")
+}
+
+model BusinessProfile {
+  organizationId String       @id @db.Char(36)
+  templateKey    String       @db.VarChar(40)
+  currencyCode   String       @default("IDR") @db.Char(3)
+  timeZone       String       @default("Asia/Jakarta") @db.VarChar(64)
+  settings       Json
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("business_profiles")
+}
+
+model OrganizationModule {
+  organizationId String       @db.Char(36)
+  moduleKey      String       @db.VarChar(48)
+  enabledAt      DateTime     @default(now()) @db.DateTime(3)
+  configuration  Json?
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, moduleKey])
+  @@map("organization_modules")
+}
+
+model DashboardLayout {
+  id             String       @id @default(uuid()) @db.Char(36)
+  organizationId String       @db.Char(36)
+  userId         String       @db.Char(36)
+  name           String       @db.VarChar(80)
+  configuration  Json
+  isDefault      Boolean      @default(false)
+  createdAt      DateTime     @default(now()) @db.DateTime(3)
+  updatedAt      DateTime     @updatedAt @db.DateTime(3)
+  membership     OrganizationMembership @relation(fields: [organizationId, userId], references: [organizationId, userId], onDelete: Cascade)
+
+  @@unique([organizationId, userId, name])
+  @@index([organizationId, userId, isDefault])
+  @@map("dashboard_layouts")
+}
