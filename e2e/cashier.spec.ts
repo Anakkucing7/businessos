@@ -73,3 +73,22 @@ test('Corbel Products navigation opens the SQLite catalog in read-only demo mode
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   expect(runtimeErrors).toEqual([]);
 });
+
+test('KPI tiles reflow without chart overlap at 851px tablet width', async ({ page }) => {
+  const runtimeErrors: string[] = [];
+  page.on('pageerror', (error) => runtimeErrors.push(error.message));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await page.setViewportSize({ width: 851, height: 689 });
+
+  const keyFigures = page.getByRole('region', { name: 'Key figures' });
+  await expect(keyFigures).toBeVisible();
+  const columnCount = await keyFigures.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length);
+  expect(columnCount).toBe(2);
+  const horizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(horizontalOverflow).toBe(false);
+
+  await mkdir(screenshotDirectory, { recursive: true });
+  await page.screenshot({ path: join(screenshotDirectory, 'dashboard-tablet-851.png'), fullPage: false });
+  expect(runtimeErrors).toEqual([]);
+});

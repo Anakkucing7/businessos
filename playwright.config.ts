@@ -20,7 +20,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: `"${process.execPath}" "${viteCli}" --host 127.0.0.1 --port 5174 --strictPort`,
+    command: `"${process.execPath}" "${viteCli}" --host 127.0.0.1 --port 5174 --strictPort --bypass-lock`,
     url: 'http://127.0.0.1:5174',
     reuseExistingServer: false,
     timeout: 30_000,

@@ -1145,7 +1145,7 @@ function DashboardView({ storeName, onGo, toast, dashboardData, currency, locale
 
       <div className="@container" role="tabpanel" aria-label={SCOPES.find((s) => s.id === scope)?.label}>
         <div className="grid grid-cols-12 gap-4 max-sm:gap-3">
-          <section aria-label="Key figures" className="col-span-12 grid grid-cols-2 gap-4 max-sm:gap-2.5 @[760px]:grid-cols-4">
+          <section aria-label="Key figures" className="col-span-12 grid grid-cols-2 gap-4 max-sm:gap-2.5 @[1200px]:grid-cols-4">
             <KpiTile i={0} tone="sky" label="Active sales" tip="Value of orders placed but not yet delivered." value={k.active} format={(n) => money(n, currency, locale)} delta={k.activeD} more="See orders" onMore={() => onGo("orders")}>
               <MiniBars values={last3} delay={0.45} />
             </KpiTile>
