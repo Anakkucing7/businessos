@@ -1,9 +1,12 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resolveRequestPrincipal } from '../modules/identity/auth';
+import { createBusinessApiServer } from './http';
 import { createPrismaIdentityRepository } from './identity-repository';
 import { createPrismaClient } from './prisma';
 import type { PrismaClient } from '../generated/prisma/client';
+import type { Server } from 'node:http';
 
 const enabled = process.env.BUSINESSOS_MYSQL_TEST === '1' && Boolean(process.env.MYSQL_TEST_DATABASE_URL);
 const mysqlSuite = describe.skipIf(!enabled);
@@ -14,6 +17,8 @@ let organizationA: { id: string; slug: string };
 let organizationB: { id: string; slug: string };
 let user: { id: string; email: string };
 let sessionToken: string;
+let apiServer: Server | undefined;
+let apiOrigin: string;
 
 mysqlSuite('MySQL/MariaDB production integration', () => {
   beforeAll(async () => {
@@ -24,6 +29,15 @@ mysqlSuite('MySQL/MariaDB production integration', () => {
     if (rows[0]?.databaseName !== process.env.BUSINESSOS_EXPECTED_MYSQL_TEST_DB || rows[0]?.engine.toLowerCase() !== 'innodb') {
       throw new Error('MySQL integration test must connect to its dedicated database with InnoDB as the default engine.');
     }
+    apiServer = createBusinessApiServer({
+      identity: createPrismaIdentityRepository(prisma),
+      async checkDatabase() { await prisma.$queryRaw`SELECT 1`; },
+    });
+    apiServer.listen(0, '127.0.0.1');
+    await once(apiServer, 'listening');
+    const address = apiServer.address();
+    if (!address || typeof address === 'string') throw new Error('Production API test server did not bind an HTTP port.');
+    apiOrigin = `http://127.0.0.1:${address.port}`;
   });
 
   beforeEach(async () => {
@@ -53,6 +67,7 @@ mysqlSuite('MySQL/MariaDB production integration', () => {
   });
 
   afterAll(async () => {
+    if (apiServer?.listening) await new Promise<void>((resolve, reject) => apiServer?.close((error) => error ? reject(error) : resolve()));
     if (prisma) await prisma.$disconnect();
   });
 
@@ -66,11 +81,22 @@ mysqlSuite('MySQL/MariaDB production integration', () => {
     expect(membership).toMatchObject({ role: 'STAFF', organization: { id: organizationA.id }, user: { id: user.id } });
   });
 
+  it('reports ready through the production HTTP endpoint after a real MySQL query', async () => {
+    const response = await fetch(`${apiOrigin}/api/v1/ready`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ status: 'ready' });
+  });
+
   it('resolves the real membership and denies a different tenant without membership', async () => {
     const identity = createPrismaIdentityRepository(prisma);
     const principal = await resolveRequestPrincipal(`businessos_session=${sessionToken}`, organizationA.id, identity);
     expect(principal).toMatchObject({ userId: user.id, organizationId: organizationA.id });
     await expect(resolveRequestPrincipal(`businessos_session=${sessionToken}`, organizationB.id, identity)).rejects.toMatchObject({ status: 403, code: 'forbidden' });
+    const context = await fetch(`${apiOrigin}/api/v1/context`, { headers: { cookie: `businessos_session=${sessionToken}`, 'x-businessos-organization-id': organizationA.id } });
+    expect(context.status).toBe(200);
+    expect(await context.json()).toMatchObject({ membership: { organizationId: organizationA.id, role: 'STAFF' } });
+    const forbidden = await fetch(`${apiOrigin}/api/v1/context`, { headers: { cookie: `businessos_session=${sessionToken}`, 'x-businessos-organization-id': organizationB.id } });
+    expect(forbidden.status).toBe(403);
   });
 
   it('denies another organization when membership lookup does not find a row', async () => {
@@ -92,11 +118,11 @@ mysqlSuite('MySQL/MariaDB production integration', () => {
     expect(await prisma.organization.count({ where: { id: rolledBackId } })).toBe(0);
   });
 
-  it('enforces a unique key under concurrent writes without duplicate rows', async () => {
+  it('enforces unique keys across concurrent transactions without duplicate rows', async () => {
     const slug = `it-concurrent-${randomUUID()}`;
     const attempts = await Promise.allSettled([
-      prisma.organization.create({ data: { slug, name: 'Concurrent A' } }),
-      prisma.organization.create({ data: { slug, name: 'Concurrent B' } }),
+      prisma.$transaction((transaction) => transaction.organization.create({ data: { slug, name: 'Concurrent A' } })),
+      prisma.$transaction((transaction) => transaction.organization.create({ data: { slug, name: 'Concurrent B' } })),
     ]);
     const inserted = attempts.filter((attempt) => attempt.status === 'fulfilled');
     expect(inserted).toHaveLength(1);
