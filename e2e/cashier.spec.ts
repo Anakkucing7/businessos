@@ -51,3 +51,25 @@ test('dashboard to cashier to persisted cash sale', async ({ page }) => {
   expect(dashboardData.data.orders[0].address).toBe('Transaksi kasir lokal');
   expect(runtimeErrors).toEqual([]);
 });
+
+test('Corbel Products navigation opens the SQLite catalog in read-only demo mode', async ({ page }) => {
+  const runtimeErrors: string[] = [];
+  page.on('pageerror', (error) => runtimeErrors.push(error.message));
+  await page.goto('/');
+  await page.locator('[data-tab="products"]').click();
+  await expect(page.getByRole('heading', { name: 'Produk', exact: true })).toBeVisible();
+  await expect(page.getByText('Katalog & inventori · Demo SQLite, hanya baca')).toBeVisible();
+  await expect(page.getByRole('row', { name: /Kopi susu gula aren/ })).toBeVisible();
+  await mkdir(screenshotDirectory, { recursive: true });
+  await page.screenshot({ path: join(screenshotDirectory, 'catalog-desktop.png'), fullPage: false });
+  await page.getByRole('tab', { name: 'Stok gudang' }).click();
+  await expect(page.getByRole('heading', { name: 'Ledger tidak tersedia di demo' })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(hasHorizontalOverflow).toBe(false);
+  await page.screenshot({ path: join(screenshotDirectory, 'catalog-stock-mobile.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Dashboard' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  expect(runtimeErrors).toEqual([]);
+});

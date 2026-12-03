@@ -78,14 +78,14 @@ function readSessionCookie(cookieHeader: string | undefined): string | null {
   return matches[0]?.slice(SESSION_COOKIE_NAME.length + 1) || null;
 }
 
-export type Permission = 'workspace:read' | 'workspace:manage' | 'sales:write' | 'inventory:write' | 'accounting:read';
+export type Permission = 'workspace:read' | 'workspace:manage' | 'sales:write' | 'catalog:read' | 'catalog:write' | 'inventory:read' | 'inventory:write' | 'accounting:read';
 
 const rolePermissions: Record<OrganizationRole, ReadonlySet<Permission>> = {
-  OWNER: new Set(['workspace:read', 'workspace:manage', 'sales:write', 'inventory:write', 'accounting:read']),
-  ADMIN: new Set(['workspace:read', 'workspace:manage', 'sales:write', 'inventory:write', 'accounting:read']),
-  MANAGER: new Set(['workspace:read', 'sales:write', 'inventory:write', 'accounting:read']),
-  STAFF: new Set(['workspace:read', 'sales:write']),
-  VIEWER: new Set(['workspace:read', 'accounting:read']),
+  OWNER: new Set(['workspace:read', 'workspace:manage', 'sales:write', 'catalog:read', 'catalog:write', 'inventory:read', 'inventory:write', 'accounting:read']),
+  ADMIN: new Set(['workspace:read', 'workspace:manage', 'sales:write', 'catalog:read', 'catalog:write', 'inventory:read', 'inventory:write', 'accounting:read']),
+  MANAGER: new Set(['workspace:read', 'sales:write', 'catalog:read', 'catalog:write', 'inventory:read', 'inventory:write', 'accounting:read']),
+  STAFF: new Set(['workspace:read', 'sales:write', 'catalog:read', 'inventory:read']),
+  VIEWER: new Set(['workspace:read', 'catalog:read', 'inventory:read', 'accounting:read']),
 };
 
 export function hasPermission(role: OrganizationRole, permission: Permission): boolean {

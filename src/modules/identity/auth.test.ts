@@ -49,6 +49,11 @@ describe('verified session and tenant context', () => {
 
   it('enforces permissions from the server-resolved role', () => {
     expect(hasPermission('STAFF', 'sales:write')).toBe(true);
+    expect(hasPermission('STAFF', 'catalog:read')).toBe(true);
+    expect(hasPermission('STAFF', 'catalog:write')).toBe(false);
+    expect(hasPermission('VIEWER', 'inventory:read')).toBe(true);
+    expect(hasPermission('MANAGER', 'inventory:write')).toBe(true);
+    expect(hasPermission('MANAGER', 'workspace:manage')).toBe(false);
     expect(hasPermission('STAFF', 'workspace:manage')).toBe(false);
     expect(() => assertPermission('VIEWER', 'sales:write')).toThrow('Role Anda tidak memiliki izin');
   });

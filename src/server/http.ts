@@ -5,10 +5,18 @@ import { IdentityRequestError, assertPermission, resolveRequestPrincipal, type I
 export type ApiDependencies = {
   identity: IdentityRepository;
   checkDatabase(): Promise<void>;
+  domain?: (context: import('./domain-api.js').DomainApiContext) => Promise<boolean>;
   logError?: (event: { requestId: string; errorName: string }) => void;
 };
 
-type ApiErrorCode = 'not_found' | 'method_not_allowed' | 'unauthenticated' | 'forbidden' | 'invalid_organization' | 'database_unavailable' | 'internal_error';
+type ApiErrorCode = 'not_found' | 'method_not_allowed' | 'unauthenticated' | 'forbidden' | 'invalid_organization' | 'invalid_request' | 'conflict' | 'insufficient_stock' | 'database_unavailable' | 'internal_error';
+
+export class ApiDomainError extends Error {
+  constructor(readonly status: 400 | 404 | 409 | 413 | 415, readonly code: 'invalid_request' | 'not_found' | 'conflict' | 'insufficient_stock', message: string, readonly details?: unknown) {
+    super(message);
+    this.name = 'ApiDomainError';
+  }
+}
 
 export function createBusinessApiServer(dependencies: ApiDependencies): Server {
   const server = createServer({ maxHeaderSize: 16 * 1024, requestTimeout: 15_000 }, (request, response) => {
@@ -52,12 +60,32 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse,
       });
       return;
     }
+    if (url.pathname.startsWith('/api/v1/catalog/') || url.pathname.startsWith('/api/v1/inventory/')) {
+      const principal = await resolveRequestPrincipal(
+        request.headers.cookie,
+        readSingleHeader(request, 'x-businessos-organization-id'),
+        dependencies.identity,
+      );
+      if (request.method !== 'GET' && request.method !== 'HEAD') assertSameOrigin(request);
+      const handled = await dependencies.domain?.({ request, response, requestId, principal, url });
+      if (handled) return;
+      if (!['GET', 'POST', 'PATCH'].includes(request.method ?? '')) {
+        sendError(response, 405, 'method_not_allowed', 'Metode permintaan tidak didukung.', requestId);
+        return;
+      }
+      sendError(response, 404, 'not_found', 'Endpoint tidak ditemukan.', requestId);
+      return;
+    }
     if (url.pathname.startsWith('/api/v1/') && request.method !== 'GET') {
       sendError(response, 405, 'method_not_allowed', 'Metode permintaan tidak didukung.', requestId);
       return;
     }
     sendError(response, 404, 'not_found', 'Endpoint tidak ditemukan.', requestId);
   } catch (error) {
+    if (error instanceof ApiDomainError) {
+      sendError(response, error.status, error.code, error.message, requestId, error.details);
+      return;
+    }
     if (error instanceof IdentityRequestError) {
       const code: ApiErrorCode = error.code;
       sendError(response, error.status, code, error.message, requestId);
@@ -78,12 +106,26 @@ function readSingleHeader(request: IncomingMessage, headerName: string): string 
   return values;
 }
 
+function assertSameOrigin(request: IncomingMessage): void {
+  const origin = request.headers.origin;
+  if (typeof origin !== 'string' || !request.headers.host) throw new IdentityRequestError(403, 'forbidden', 'Origin permintaan tidak dapat diverifikasi.');
+  try {
+    const parsed = new URL(origin);
+    if (parsed.origin === 'null' || parsed.username || parsed.password || parsed.host !== request.headers.host || (parsed.pathname !== '/' && parsed.pathname !== '') || parsed.search || parsed.hash) {
+      throw new IdentityRequestError(403, 'forbidden', 'Origin permintaan tidak sesuai.');
+    }
+  } catch (error) {
+    if (error instanceof IdentityRequestError) throw error;
+    throw new IdentityRequestError(403, 'forbidden', 'Origin permintaan tidak valid.');
+  }
+}
+
 function sendJson(response: ServerResponse, status: number, body: unknown): void {
   response.statusCode = status;
   response.setHeader('content-type', 'application/json; charset=utf-8');
   response.end(JSON.stringify(body));
 }
 
-function sendError(response: ServerResponse, status: number, code: ApiErrorCode, message: string, requestId: string): void {
-  sendJson(response, status, { error: { code, message, requestId } });
+function sendError(response: ServerResponse, status: number, code: ApiErrorCode, message: string, requestId: string, details?: unknown): void {
+  sendJson(response, status, { error: { code, message, requestId, ...(details === undefined ? {} : { details }) } });
 }

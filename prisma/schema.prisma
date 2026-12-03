@@ -15,10 +15,35 @@ enum OrganizationRole {
   VIEWER
 }
 
+enum WarehouseStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum InventoryDocumentType {
+  OPENING_BALANCE
+  PURCHASE_RECEIPT
+  SALE
+  TRANSFER
+  STOCK_ADJUSTMENT
+  RETURN
+}
+
+enum StockMovementType {
+  OPENING_BALANCE
+  PURCHASE_RECEIPT
+  SALE
+  TRANSFER_IN
+  TRANSFER_OUT
+  STOCK_ADJUSTMENT
+  RETURN
+}
+
 model Organization {
   id          String                     @id @default(uuid()) @db.Char(36)
   slug        String                     @unique @db.VarChar(80)
   name        String                     @db.VarChar(120)
+  allowNegativeStock Boolean             @default(false)
   createdAt   DateTime                   @default(now()) @db.DateTime(3)
   updatedAt   DateTime                   @updatedAt @db.DateTime(3)
   memberships OrganizationMembership[]
@@ -26,6 +51,13 @@ model Organization {
   profile     BusinessProfile?
   auditEvents AuditEvent[]
   idempotencyRecords IdempotencyRecord[]
+  productCategories ProductCategory[]
+  unitsOfMeasure UnitOfMeasure[]
+  products     Product[]
+  warehouses   Warehouse[]
+  inventoryDocuments InventoryDocument[]
+  stockMovements StockMovement[]
+  inventoryBalances InventoryBalance[]
 
   @@map("organizations")
 }
@@ -104,6 +136,8 @@ model OrganizationMembership {
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   dashboards     DashboardLayout[]
+  inventoryDocuments InventoryDocument[]
+  stockMovements StockMovement[]
 
   @@id([organizationId, userId])
   @@index([userId, role])
@@ -146,4 +180,182 @@ model DashboardLayout {
   @@unique([organizationId, userId, name])
   @@index([organizationId, userId, isDefault])
   @@map("dashboard_layouts")
+}
+
+model ProductCategory {
+  id             String       @id @default(uuid()) @db.Char(36)
+  organizationId String       @db.Char(36)
+  name           String       @db.VarChar(100)
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now()) @db.DateTime(3)
+  updatedAt      DateTime     @updatedAt @db.DateTime(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  products       Product[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+  @@index([organizationId, isActive, name])
+  @@map("product_categories")
+}
+
+model UnitOfMeasure {
+  id             String       @id @default(uuid()) @db.Char(36)
+  organizationId String       @db.Char(36)
+  code           String       @db.VarChar(20)
+  name           String       @db.VarChar(60)
+  allowsFraction Boolean      @default(false)
+  createdAt      DateTime     @default(now()) @db.DateTime(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  products       Product[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@map("units_of_measure")
+}
+
+model Product {
+  id             String           @id @default(uuid()) @db.Char(36)
+  organizationId String           @db.Char(36)
+  categoryId     String?          @db.Char(36)
+  baseUnitId     String           @db.Char(36)
+  name           String           @db.VarChar(160)
+  description    String?          @db.VarChar(1000)
+  isActive       Boolean          @default(true)
+  createdAt      DateTime         @default(now()) @db.DateTime(3)
+  updatedAt      DateTime         @updatedAt @db.DateTime(3)
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  category       ProductCategory? @relation(fields: [organizationId, categoryId], references: [organizationId, id], onDelete: Restrict)
+  baseUnit       UnitOfMeasure    @relation(fields: [organizationId, baseUnitId], references: [organizationId, id], onDelete: Restrict)
+  variants       ProductVariant[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, isActive, name])
+  @@index([organizationId, categoryId])
+  @@map("products")
+}
+
+model ProductVariant {
+  id             String           @id @default(uuid()) @db.Char(36)
+  organizationId String           @db.Char(36)
+  productId      String           @db.Char(36)
+  sku            String           @db.VarChar(80)
+  barcode        String?          @db.VarChar(80)
+  name           String           @default("Default") @db.VarChar(100)
+  sellingPrice   Decimal          @db.Decimal(19, 4)
+  unitCost       Decimal?         @db.Decimal(19, 4)
+  isActive       Boolean          @default(true)
+  createdAt      DateTime         @default(now()) @db.DateTime(3)
+  updatedAt      DateTime         @updatedAt @db.DateTime(3)
+  product        Product          @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Cascade)
+  balances       InventoryBalance[]
+  documentLines  InventoryDocumentLine[]
+  movements      StockMovement[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, sku])
+  @@unique([organizationId, barcode])
+  @@index([organizationId, productId, isActive])
+  @@map("product_variants")
+}
+
+model Warehouse {
+  id             String           @id @default(uuid()) @db.Char(36)
+  organizationId String           @db.Char(36)
+  code           String           @db.VarChar(40)
+  name           String           @db.VarChar(120)
+  status         WarehouseStatus  @default(ACTIVE)
+  createdAt      DateTime         @default(now()) @db.DateTime(3)
+  updatedAt      DateTime         @updatedAt @db.DateTime(3)
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  balances       InventoryBalance[]
+  sourceLines    InventoryDocumentLine[] @relation("InventorySourceWarehouse")
+  destinationLines InventoryDocumentLine[] @relation("InventoryDestinationWarehouse")
+  movements      StockMovement[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@index([organizationId, status, name])
+  @@map("warehouses")
+}
+
+model InventoryBalance {
+  organizationId String          @db.Char(36)
+  warehouseId    String          @db.Char(36)
+  variantId      String          @db.Char(36)
+  quantity       Decimal         @default(0) @db.Decimal(19, 4)
+  updatedAt      DateTime        @updatedAt @db.DateTime(3)
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  warehouse      Warehouse       @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Cascade)
+  variant        ProductVariant  @relation(fields: [organizationId, variantId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([organizationId, warehouseId, variantId])
+  @@index([organizationId, variantId])
+  @@map("inventory_balances")
+}
+
+model InventoryDocument {
+  id                String                @id @default(uuid()) @db.Char(36)
+  organizationId    String                @db.Char(36)
+  type              InventoryDocumentType
+  reference         String?               @db.VarChar(100)
+  idempotencyKey   String                @db.VarChar(64)
+  createdByUserId  String                @db.Char(36)
+  createdAt         DateTime              @default(now()) @db.DateTime(3)
+  organization      Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  creatorMembership OrganizationMembership @relation(fields: [organizationId, createdByUserId], references: [organizationId, userId], onDelete: Restrict)
+  lines             InventoryDocumentLine[]
+  movements         StockMovement[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, type, createdAt])
+  @@map("inventory_documents")
+}
+
+model InventoryDocumentLine {
+  id                String          @id @default(uuid()) @db.Char(36)
+  organizationId    String          @db.Char(36)
+  documentId        String          @db.Char(36)
+  variantId         String          @db.Char(36)
+  lineNumber        Int
+  quantity          Decimal         @db.Decimal(19, 4)
+  unitCost          Decimal?        @db.Decimal(19, 4)
+  sourceWarehouseId String?         @db.Char(36)
+  destinationWarehouseId String?    @db.Char(36)
+  document          InventoryDocument @relation(fields: [organizationId, documentId], references: [organizationId, id], onDelete: Restrict)
+  variant           ProductVariant @relation(fields: [organizationId, variantId], references: [organizationId, id], onDelete: Restrict)
+  sourceWarehouse   Warehouse?     @relation("InventorySourceWarehouse", fields: [organizationId, sourceWarehouseId], references: [organizationId, id], onDelete: Restrict)
+  destinationWarehouse Warehouse?   @relation("InventoryDestinationWarehouse", fields: [organizationId, destinationWarehouseId], references: [organizationId, id], onDelete: Restrict)
+  movements         StockMovement[]
+
+  @@unique([organizationId, documentId, lineNumber])
+  @@unique([organizationId, documentId, id, variantId])
+  @@index([organizationId, variantId, documentId])
+  @@map("inventory_document_lines")
+}
+
+/// Append-only signed ledger. Application code exposes create and read operations only.
+model StockMovement {
+  id             String            @id @default(uuid()) @db.Char(36)
+  organizationId String            @db.Char(36)
+  documentId     String            @db.Char(36)
+  documentLineId String            @db.Char(36)
+  variantId      String            @db.Char(36)
+  warehouseId    String            @db.Char(36)
+  type           StockMovementType
+  quantityDelta  Decimal           @db.Decimal(19, 4)
+  unitCost       Decimal?          @db.Decimal(19, 4)
+  actorUserId    String            @db.Char(36)
+  createdAt      DateTime          @default(now()) @db.DateTime(3)
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actorMembership OrganizationMembership @relation(fields: [organizationId, actorUserId], references: [organizationId, userId], onDelete: Restrict)
+  document       InventoryDocument @relation(fields: [organizationId, documentId], references: [organizationId, id], onDelete: Restrict)
+  documentLine   InventoryDocumentLine @relation(fields: [organizationId, documentId, documentLineId, variantId], references: [organizationId, documentId, id, variantId], onDelete: Restrict)
+  variant        ProductVariant    @relation(fields: [organizationId, variantId], references: [organizationId, id], onDelete: Restrict)
+  warehouse      Warehouse         @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, documentLineId, warehouseId, type])
+  @@index([organizationId, warehouseId, variantId, createdAt])
+  @@index([organizationId, documentId])
+  @@map("stock_movements")
 }

@@ -5,6 +5,7 @@ import { adaptDashboardData } from '../modules/dashboard/corbel-adapter';
 
 const CorbelDashboard = lazy(() => import('../components/ui/corbel-sales-dashboard'));
 const PointOfSalePage = lazy(() => import('../modules/pos/PointOfSalePage').then((module) => ({ default: module.PointOfSalePage })));
+const ProductCatalogPage = lazy(() => import('../modules/catalog/ProductCatalogPage').then((module) => ({ default: module.ProductCatalogPage })));
 
 type State = { status: 'loading' } | { status: 'ready'; response: DashboardResponse } | { status: 'error'; message: string; statusCode?: number };
 
@@ -12,6 +13,7 @@ export function BusinessOSApp() {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [retry, setRetry] = useState(0);
   const [posOpen, setPosOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -44,6 +46,9 @@ export function BusinessOSApp() {
       onOpenPos={() => setPosOpen(true)}
       isPosOpen={posOpen}
       posView={<Suspense fallback={<div className="cb-pane p-6 text-sm" role="status">Memuat kasir…</div>}><PointOfSalePage currency={organization.currency} locale={organization.locale} onBack={() => { setPosOpen(false); setRetry((n) => n + 1); }} /></Suspense>}
+      onOpenCatalog={() => setCatalogOpen(true)}
+      isCatalogOpen={catalogOpen}
+      catalogView={<Suspense fallback={<div className="cb-pane p-6 text-sm" role="status">Memuat katalog…</div>}><ProductCatalogPage organizationId={organization.id} mode={state.response.workspaceMode} role={user.role} currency={organization.currency} locale={organization.locale} onBack={() => { setCatalogOpen(false); setRetry((n) => n + 1); }} /></Suspense>}
     />
   </></Suspense>;
 }

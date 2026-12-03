@@ -86,6 +86,9 @@ export interface CorbelDashboardProps {
   onOpenPos?: () => void;
   isPosOpen?: boolean;
   posView?: ReactNode;
+  onOpenCatalog?: () => void;
+  isCatalogOpen?: boolean;
+  catalogView?: ReactNode;
   /** Starting colour palette: black and white (the default), pastel, ocean or sage. Settings changes it afterwards. */
   palette?: CorbelPalette;
   /** Starting theme; the dock button and Settings switch it afterwards. */
@@ -2702,7 +2705,7 @@ export default function CorbelDashboard({
   palette: paletteProp = "mono",
   theme: themeProp = "light",
   className = "",
-  dashboardData, currency, locale, ownerEmail, timeZone, onAdvanceOrder, onOpenPos, isPosOpen = false, posView,
+  dashboardData, currency, locale, ownerEmail, timeZone, onAdvanceOrder, onOpenPos, isPosOpen = false, posView, onOpenCatalog, isCatalogOpen = false, catalogView,
 }: CorbelDashboardProps) {
   const reduce = useReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -2743,6 +2746,7 @@ export default function CorbelDashboard({
   }, []);
 
   const go = useCallback((v: View) => {
+    if (v === "products" && onOpenCatalog) { onOpenCatalog(); setBell(false); setMoreMenu(false); setMoreSheet(false); return; }
     setView(v);
     setBell(false);
     setMoreMenu(false);
@@ -2751,7 +2755,7 @@ export default function CorbelDashboard({
       const top = rootRef.current?.getBoundingClientRect().top ?? 0;
       if (top < 0) window.scrollBy({ top, behavior: reduce ? "auto" : "smooth" });
     }
-  }, [reduce]);
+  }, [onOpenCatalog, reduce]);
 
   const toggleTheme = (btn: HTMLElement | null) => setThemeTo(theme === "dark" ? "light" : "dark", btn);
   const setThemeTo = (next: CorbelTheme, btn?: HTMLElement | null) => {
@@ -2828,7 +2832,7 @@ export default function CorbelDashboard({
         className={`cb relative isolate w-full min-w-0 overflow-x-clip lg:h-[100dvh] lg:overflow-hidden ${className}`}
       >
         <style>{STYLE}</style>
-        {isPosOpen && posView ? posView : (
+        {isPosOpen && posView ? posView : isCatalogOpen && catalogView ? catalogView : (
         <>
         <div className="cb-mesh pointer-events-none fixed inset-0 -z-10 overflow-hidden lg:absolute" aria-hidden="true"><i /><i /><i /></div>
 

@@ -65,6 +65,15 @@ describe('independent production API', () => {
     expect(await response.json()).toMatchObject({ user: { id: userId }, organization: { id: organizationId }, membership: { organizationId, role: 'STAFF' } });
   });
 
+  it('rejects cookie-authenticated catalog mutations without a matching Origin', async () => {
+    const { baseUrl } = await startApi();
+    const response = await fetch(`${baseUrl}/api/v1/catalog/categories`, {
+      method: 'POST', headers: { cookie: `businessos_session=${token}`, 'x-businessos-organization-id': organizationId, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Retail' }),
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: { code: 'forbidden', message: 'Origin permintaan tidak dapat diverifikasi.' } });
+  });
+
   it('fails closed for missing sessions, other tenants, unsupported methods, and unknown routes', async () => {
     const { baseUrl } = await startApi();
     const noSession = await fetch(`${baseUrl}/api/v1/context`, { headers: { 'x-businessos-organization-id': organizationId } });

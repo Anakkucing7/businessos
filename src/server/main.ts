@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { createBusinessApiServer } from './http.js';
+import { createDomainApi } from './domain-api.js';
 import { createPrismaIdentityRepository } from './identity-repository.js';
 import { prisma } from './prisma.js';
 
@@ -9,6 +10,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error('API_P
 
 const server = createBusinessApiServer({
   identity: createPrismaIdentityRepository(prisma),
+  domain: createDomainApi(prisma),
   async checkDatabase() {
     await prisma.$queryRaw`SELECT 1`;
   },

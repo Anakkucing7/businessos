@@ -1,8 +1,9 @@
 import { defineConfig } from '@playwright/test';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
 
-const testDatabase = join(tmpdir(), `businessos-playwright-${process.pid}.sqlite`);
+const testDatabase = join(tmpdir(), `businessos-playwright-${process.pid}-${randomUUID()}.sqlite`);
 const viteCli = resolve(process.cwd(), 'node_modules/vite/bin/vite.js');
 
 export default defineConfig({
