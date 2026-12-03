@@ -19,12 +19,17 @@ export class ApiDomainError extends Error {
 }
 
 export function createBusinessApiServer(dependencies: ApiDependencies): Server {
-  const server = createServer({ maxHeaderSize: 16 * 1024, requestTimeout: 15_000 }, (request, response) => {
-    void handleRequest(request, response, dependencies);
-  });
+  const server = createServer({ maxHeaderSize: 16 * 1024, requestTimeout: 15_000 }, createBusinessApiHandler(dependencies));
   server.headersTimeout = 10_000;
   server.keepAliveTimeout = 5_000;
   return server;
+}
+
+/** Shared HTTP handler for the standalone Node API and Vercel Node Functions. */
+export function createBusinessApiHandler(dependencies: ApiDependencies) {
+  return (request: IncomingMessage, response: ServerResponse): void => {
+    void handleRequest(request, response, dependencies);
+  };
 }
 
 async function handleRequest(request: IncomingMessage, response: ServerResponse, dependencies: ApiDependencies): Promise<void> {

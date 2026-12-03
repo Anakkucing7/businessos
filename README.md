@@ -33,29 +33,36 @@ pnpm build:api
 pnpm start:api
 ```
 
-`pnpm build` also builds the API. The API defaults to `127.0.0.1:4000`; set `API_HOST`/`API_PORT` for the deployment. `GET /api/v1/health` is process liveness, `GET /api/v1/ready` checks the configured MySQL/MariaDB connection, and `GET /api/v1/context` returns a principal only for a valid server-side session and organization membership. Set `BUSINESSOS_API_TARGET=http://127.0.0.1:4000` before `pnpm dev` to proxy Vite requests to the independent API; this disables the SQLite demo middleware. Without that setting, the existing labeled demo remains active.
+`pnpm build` also builds the standalone API. The API defaults to `127.0.0.1:4000`; set `API_HOST`/`API_PORT` for deployment. `GET /api/v1/health` is process liveness, `GET /api/v1/ready` checks PostgreSQL, and `GET /api/v1/context` requires a valid server-side session and organization membership. `api/v1/[...path].ts` exposes that same API handler as a Vercel Node Function. Set `BUSINESSOS_API_TARGET=http://127.0.0.1:4000` before `pnpm dev` to proxy Vite requests to the standalone API; without it, the labeled SQLite demo remains active.
 
 There is deliberately no login/session-creation endpoint yet. No OIDC provider or trusted authentication adapter has been selected, so the API fails closed rather than pretending a browser identity is authenticated. `identity_sessions` stores only token hashes for the future provider integration; obtain a production session exclusively from a verified external identity flow. Cookie-backed mutation routes will also need CSRF/origin checks.
 
-This local demo and production API foundation are not a production-ready business platform. Tenant-aware session validation, membership resolution, RBAC, Prisma/MySQL readiness, and schema migrations are established, but production sales, inventory, purchasing, HPP, accounting, audit event writes, user provisioning, and login are still unfinished. Do not treat simulated dashboard or cashier records as live business data.
+This local demo and production API foundation are not a production-ready business platform. Tenant-aware session validation, membership resolution, RBAC, Prisma/PostgreSQL readiness, and schema migrations are established, but production sales, purchasing, HPP, accounting, user provisioning, and login are still unfinished. Do not treat simulated dashboard or cashier records as live business data.
 
-## MySQL development and integration testing
+## PostgreSQL development and integration testing
 
-The supported provider is Prisma's MySQL connector with InnoDB, foreign keys, utf8mb4, JSON, and transactions. Prisma 7 documents support for MySQL 5.6+ and MariaDB 10.0+; BusinessOS CI verifies MySQL 8.4 and MariaDB 11.4.14. TiDB has not been verified and is not supported by this project yet. See [Prisma's MySQL connector support](https://www.prisma.io/docs/orm/v7/core-concepts/supported-databases/mysql) and [Prisma's supported database matrix](https://www.prisma.io/docs/orm/reference/supported-databases).
+The production schema targets PostgreSQL 17 and is prepared for the BusinessOS Supabase project. Financial and quantity data use PostgreSQL `DECIMAL(19,4)`, ledger source rows are immutable, and RLS is enabled without browser-access policies. The backend accesses the database using server-side credentials only.
 
 ```powershell
-Copy-Item .env.example .env
-Copy-Item .env.mysql.example .env.mysql
+Copy-Item .env.postgres.example .env.postgres
 pnpm db:dev:up
 pnpm db:generate
 pnpm db:validate
 pnpm db:migrate
-pnpm test:mysql
+pnpm test:postgres
 ```
 
-The Compose stack uses MariaDB 11.4.14 with a persistent volume and creates separate `businessos_dev` and `businessos_test` databases. `.env.mysql` contains local credentials and is git-ignored. The MySQL suite only accepts loopback `businessos_test`, applies pending migrations with `migrate deploy`, and never resets or drops the schema. Stop the server with `pnpm db:dev:stop`; data remains in its volume. Do not point the integration runner at a production or shared database.
+Compose uses PostgreSQL 17 and initializes separate `businessos_dev` and `businessos_test` databases. `.env.postgres` is git-ignored. The integration runner accepts only the loopback `businessos_test` database, applies migrations without resetting or dropping the schema, and uses the real Prisma adapter. Stop the service with `pnpm db:dev:stop`; its volume is preserved.
 
-`pnpm test` excludes the MySQL suite so normal unit tests run without a database. The required integration suite is `pnpm test:mysql`; it exits safely with a clear message when its dedicated database URL is missing.
+`pnpm test` excludes the PostgreSQL integration suite so unit tests do not require a database. Run the integration suite with `pnpm test:postgres`.
+
+## Vercel and Supabase
+
+`vercel.json` builds the Vite frontend and serves `/api/v1/*` through the same production handler. Configure `DATABASE_URL` in Vercel with the Supabase transaction pooler (port 6543, database `postgres`, TLS enabled, `connection_limit=1`). Configure `MIGRATION_DATABASE_URL` with a direct or session-pooler connection for schema deployment. Both values are server-only and must never use the `VITE_` prefix. Apply the baseline migration once using the migration URL before exposing production data.
+
+The deployed shell still requires a production login and organization onboarding flow. Until those exist, it cannot act as a live cashier and must not use the local demo data as production records.
+
+See [`docs/vercel-supabase-deployment.md`](docs/vercel-supabase-deployment.md) for the environment and deployment setup.
 
 See [`docs/production-foundation.md`](docs/production-foundation.md) for the repository audit, tenant isolation rules, audit strategy, migration plan, and remaining production requirements.
 
@@ -65,6 +72,6 @@ See [`docs/production-foundation.md`](docs/production-foundation.md) for the rep
 - `src/modules/identity/auth.ts`: session hash resolution, tenant membership binding, and role authorization.
 - `src/modules/dashboard`: dashboard API contract and Corbel adapter.
 - `src/modules/pos`: cashier contracts, client API, and POS page.
-- `src/server`: independent Node HTTP API and Prisma client configured for the MySQL/MariaDB adapter.
+- `src/server`: independent Node HTTP API and Prisma client configured for PostgreSQL.
 - `prisma`: identity, template/module registry, and dashboard-layout schema.
 - `dev`: development-only SQLite API and visibly labeled fixture data.

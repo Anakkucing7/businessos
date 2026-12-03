@@ -9,8 +9,8 @@ import { createPrismaClient } from './prisma';
 import type { PrismaClient } from '../generated/prisma/client';
 import type { Server } from 'node:http';
 
-const enabled = process.env.BUSINESSOS_MYSQL_TEST === '1' && Boolean(process.env.MYSQL_TEST_DATABASE_URL);
-const mysqlSuite = describe.skipIf(!enabled);
+const enabled = process.env.BUSINESSOS_POSTGRES_TEST === '1' && Boolean(process.env.POSTGRES_TEST_DATABASE_URL);
+const postgresSuite = describe.skipIf(!enabled);
 let prisma: PrismaClient;
 let organizationA: { id: string; slug: string };
 let organizationB: { id: string; slug: string };
@@ -21,14 +21,14 @@ let domainUser: { id: string; email: string };
 let apiServer: Server | undefined;
 let apiOrigin: string;
 
-mysqlSuite('MySQL/MariaDB production integration', () => {
+postgresSuite('PostgreSQL production integration', () => {
   beforeAll(async () => {
-    prisma = createPrismaClient(process.env.MYSQL_TEST_DATABASE_URL);
-    const rows = await prisma.$queryRaw<Array<{ databaseName: string; engine: string }>>`
-      SELECT DATABASE() AS databaseName, @@default_storage_engine AS engine
+    prisma = createPrismaClient(process.env.POSTGRES_TEST_DATABASE_URL);
+    const rows = await prisma.$queryRaw<Array<{ databaseName: string }>>`
+      SELECT current_database() AS databaseName
     `;
-    if (rows[0]?.databaseName !== process.env.BUSINESSOS_EXPECTED_MYSQL_TEST_DB || rows[0]?.engine.toLowerCase() !== 'innodb') {
-      throw new Error('MySQL integration test must connect to its dedicated database with InnoDB as the default engine.');
+    if (rows[0]?.databaseName !== process.env.BUSINESSOS_EXPECTED_POSTGRES_TEST_DB) {
+      throw new Error('PostgreSQL integration test must connect to its dedicated test database.');
     }
     apiServer = createBusinessApiServer({
       identity: createPrismaIdentityRepository(prisma),
@@ -89,7 +89,7 @@ mysqlSuite('MySQL/MariaDB production integration', () => {
     expect(membership).toMatchObject({ role: 'STAFF', organization: { id: organizationA.id }, user: { id: user.id } });
   });
 
-  it('reports ready through the production HTTP endpoint after a real MySQL query', async () => {
+  it('reports ready through the production HTTP endpoint after a real PostgreSQL query', async () => {
     const response = await fetch(`${apiOrigin}/api/v1/ready`);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ status: 'ready' });

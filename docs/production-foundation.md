@@ -1,5 +1,7 @@
 # BusinessOS architecture audit and production foundation
 
+> Historical audit: this document was written when the production database provider was MySQL/MariaDB. The current deployment target is PostgreSQL/Supabase; see [`vercel-supabase-deployment.md`](vercel-supabase-deployment.md). The previous MySQL migrations are preserved under `legacy-mysql-migrations/` and must not be applied to Supabase.
+
 **Status:** foundation only; not a production-ready business platform.
 
 ## Repository audit

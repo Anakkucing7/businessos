@@ -13,5 +13,5 @@
     "strict": true,
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "prisma.config.ts", "playwright.config.ts", "dev/**/*.ts", "src/server/**/*.ts", "src/modules/identity/**/*.ts"]
+  "include": ["vite.config.ts", "prisma.config.ts", "playwright.config.ts", "api/**/*.ts", "dev/**/*.ts", "src/server/**/*.ts", "src/modules/identity/**/*.ts"]
 }
