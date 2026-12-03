@@ -215,7 +215,7 @@ mysqlSuite('MySQL/MariaDB production integration', () => {
   });
 
   it('posts stock atomically, rejects negative balances, and reconciles ledger to projection', async () => {
-    const fixture = await createInventoryFixture('ATOMIC-01');
+    const fixture = await createInventoryFixture('ATOMIC-01', true);
     const opening = await apiRequest('/api/v1/inventory/movements', organizationA.id, 'POST', {
       idempotencyKey: randomUUID(), type: 'OPENING_BALANCE', variantId: fixture.variantId, warehouseId: fixture.warehouseId, quantity: '10.0000', unitCost: '2.1250',
     });
@@ -315,8 +315,8 @@ async function apiRequest(path: string, organizationId: string, method: 'GET' | 
   return fetch(`${apiOrigin}${path}`, { method, headers: { cookie: `businessos_session=${token}`, 'x-businessos-organization-id': organizationId, ...(method === 'GET' ? {} : { origin: apiOrigin }), ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 }
 
-async function createUnit(organizationId: string): Promise<{ id: string }> {
-  const response = await apiRequest('/api/v1/catalog/units', organizationId, 'POST', { code: 'PCS', name: 'Pcs' });
+async function createUnit(organizationId: string, allowsFraction = false): Promise<{ id: string }> {
+  const response = await apiRequest('/api/v1/catalog/units', organizationId, 'POST', { code: allowsFraction ? 'KG' : 'PCS', name: allowsFraction ? 'Kilogram' : 'Pcs', allowsFraction });
   expect(response.status).toBe(201);
   return ((await response.json()) as { unit: { id: string } }).unit;
 }
@@ -327,8 +327,8 @@ async function createWarehouse(organizationId: string, code: string): Promise<{ 
   return ((await response.json()) as { warehouse: { id: string } }).warehouse;
 }
 
-async function createInventoryFixture(sku: string): Promise<{ variantId: string; warehouseId: string }> {
-  const unit = await createUnit(organizationA.id);
+async function createInventoryFixture(sku: string, allowsFraction = false): Promise<{ variantId: string; warehouseId: string }> {
+  const unit = await createUnit(organizationA.id, allowsFraction);
   const warehouse = await createWarehouse(organizationA.id, `W-${sku.slice(0, 12)}`);
   const response = await apiRequest('/api/v1/catalog/products', organizationA.id, 'POST', { name: `Product ${sku}`, baseUnitId: unit.id, variant: { sku, sellingPrice: '100', unitCost: '20' } });
   expect(response.status).toBe(201);
