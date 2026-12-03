@@ -25,7 +25,7 @@ postgresSuite('PostgreSQL production integration', () => {
   beforeAll(async () => {
     prisma = createPrismaClient(process.env.POSTGRES_TEST_DATABASE_URL);
     const rows = await prisma.$queryRaw<Array<{ databaseName: string }>>`
-      SELECT current_database() AS databaseName
+      SELECT current_database() AS "databaseName"
     `;
     if (rows[0]?.databaseName !== process.env.BUSINESSOS_EXPECTED_POSTGRES_TEST_DB) {
       throw new Error('PostgreSQL integration test must connect to its dedicated test database.');
